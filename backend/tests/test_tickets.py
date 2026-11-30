@@ -80,6 +80,24 @@ def test_tickets_require_access(database_path, access_env):
         assert client.get("/api/tickets").status_code == 401
         response = client.post("/api/tickets", json={"subject": "Test", "description": "Details"})
         assert response.status_code == 401
+        assert client.post("/api/tickets/1/resolve").status_code == 401
+
+
+def test_resolves_an_open_ticket_and_saves_it(client):
+    open_ticket = next(ticket for ticket in client.get("/api/tickets").json() if ticket["status"] == "open")
+
+    response = client.post(f"/api/tickets/{open_ticket['id']}/resolve")
+
+    assert response.status_code == 200
+    assert response.json() == {**open_ticket, "status": "resolved"}
+    saved = [ticket for ticket in client.get("/api/tickets").json() if ticket["id"] == open_ticket["id"]]
+    assert saved == [{**open_ticket, "status": "resolved"}]
+
+
+def test_resolving_an_unknown_ticket_returns_404(client):
+    response = client.post("/api/tickets/999/resolve")
+
+    assert response.status_code == 404
 
 
 def test_token_opens_a_secure_session(database_path, access_env):
