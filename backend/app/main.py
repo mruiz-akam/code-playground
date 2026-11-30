@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, FastAPI, Request, status
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.access import load_access_settings, require_access, router as access_router
@@ -58,6 +58,21 @@ def create_ticket(ticket: TicketCreate, request: Request):
             """,
             (ticket.subject, ticket.description),
         ).fetchone()
+    return dict(row)
+
+
+@tickets.post("/{ticket_id}/resolve", response_model=Ticket)
+def resolve_ticket(ticket_id: int, request: Request):
+    with connect(request.app.state.database_path) as connection:
+        row = connection.execute(
+            """
+            UPDATE tickets SET status = 'resolved' WHERE id = ?
+            RETURNING id, subject, description, status, created_at
+            """,
+            (ticket_id,),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found.")
     return dict(row)
 
 

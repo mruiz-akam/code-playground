@@ -95,6 +95,42 @@ test('loads the queue and displays each ticket status', async () => {
   expect(fetchMock).toHaveBeenCalledWith('/api/tickets', expect.any(Object));
 });
 
+test('resolves an open ticket and hides its Resolve button', async () => {
+  const user = userEvent.setup();
+  fetchMock
+    .mockResolvedValueOnce(jsonResponse([resolvedTicket, openTicket]))
+    .mockResolvedValueOnce(jsonResponse({ ...openTicket, status: 'resolved' }));
+
+  render(<App />);
+  const [first, second] = await screen.findAllByRole('listitem');
+  expect(within(first).queryByRole('button', { name: 'Resolve' })).toBeNull();
+
+  await user.click(within(second).getByRole('button', { name: 'Resolve' }));
+
+  expect(await within(second).findByText('Resolved')).toBeTruthy();
+  expect(within(second).queryByRole('button', { name: 'Resolve' })).toBeNull();
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    `/api/tickets/${openTicket.id}/resolve`,
+    expect.objectContaining({ method: 'POST' }),
+  );
+});
+
+test('keeps the ticket open and shows an error when resolving fails', async () => {
+  const user = userEvent.setup();
+  fetchMock
+    .mockResolvedValueOnce(jsonResponse([openTicket]))
+    .mockResolvedValueOnce(jsonResponse({}, 500));
+
+  render(<App />);
+  const [ticket] = await screen.findAllByRole('listitem');
+
+  await user.click(within(ticket).getByRole('button', { name: 'Resolve' }));
+
+  expect(await screen.findByText('Couldn’t resolve the ticket. Please try again.')).toBeTruthy();
+  expect(within(ticket).getByText('Open')).toBeTruthy();
+  expect(within(ticket).getByRole('button', { name: 'Resolve' })).toBeTruthy();
+});
+
 test('retries a failed queue request and shows the empty state', async () => {
   const user = userEvent.setup();
   fetchMock
