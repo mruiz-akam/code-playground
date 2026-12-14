@@ -60,5 +60,18 @@ def create_ticket(ticket: TicketCreate, request: Request):
         ).fetchone()
     return dict(row)
 
+@tickets.put("/{ticket_id}/{status}", response_model=Ticket)
+def update_ticket_status(ticket_id: int, status: str, request: Request):
+    with connect(request.app.state.database_path) as connection:
+        row = connection.execute(
+            """
+            UPDATE tickets SET status = ?
+            WHERE id = ?
+            RETURNING id, subject, description, status, created_at
+            """,
+            (status, ticket_id),
+        ).fetchone()
+    return dict(row)
+
 
 app.include_router(tickets)
